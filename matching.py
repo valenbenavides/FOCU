@@ -20,6 +20,7 @@ FACTOR_LEXICO = 1.5
 TOPE_LEXICO = 0.9
 
 PESO_EMBEDDING, PESO_LEXICO = 0.7, 0.3
+MIN_PORCENTAJE = 5   # piso de presentación: ninguna convocatoria se muestra en 0 %
 TOPE_PORCENTAJE = 95  # es una estimación: nunca se muestra como 100 %
 
 STOPWORDS_ES = {
@@ -307,7 +308,7 @@ def comparar(perfil: dict, conv: dict, hoy: date | None = None, afinidad=None) -
         "monto": conv.get("monto_min") is None and conv.get("monto_max") is None,
     }
     peso_total = sum(PESOS[k] for k in PESOS if not no_especifica.get(k, False))
-    pct = min(TOPE_PORCENTAJE, round(100 * sum(PESOS[k] * v for k, v in puntajes.items()) / peso_total)) if peso_total else 0
+    pct = max(MIN_PORCENTAJE, min(TOPE_PORCENTAJE, round(100 * sum(PESOS[k] * v for k, v in puntajes.items()) / peso_total))) if peso_total else 0
     def _cop(n):
         return "$ " + f"{int(n):,}".replace(",", ".") + " COP"
 
