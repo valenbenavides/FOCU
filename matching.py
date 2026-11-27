@@ -20,6 +20,7 @@ FACTOR_LEXICO = 1.5
 TOPE_LEXICO = 0.9
 
 PESO_EMBEDDING, PESO_LEXICO = 0.7, 0.3
+TOPE_PORCENTAJE = 95  # es una estimación: nunca se muestra como 100 %
 
 STOPWORDS_ES = {
     "de", "la", "que", "el", "en", "y", "a", "los", "del", "se", "las", "por", "un",
@@ -131,7 +132,10 @@ def afinidades_tematicas(descripcion: str, objetivos: list[str]):
             v_objs = _embeddings(objetivos, "documento", proveedor)
             sims = [_coseno(v_desc, v) for v in v_objs]
             bajo, alto = CALIBRACION_EMBED.get(proveedor, (0.3, 0.7))
-            abs_norm = [max(0.0, min(1.0, (x - bajo) / (alto - bajo))) for x in sims]
+            # Curva en S centrada en el punto medio de la calibración: en "bajo" da ~5 % y en "alto" ~95 %,
+            # pero nunca llega a 0 ni a 100, así los textos poco relacionados se siguen distinguiendo.
+            centro, k = (bajo + alto) / 2, math.log(19) / ((alto - bajo) / 2)
+            abs_norm = [1 / (1 + math.exp(-k * (x - centro))) for x in sims]
         except Exception as e:
             print(f"[matching] Embeddings ({proveedor}) no disponibles, se usa solo señal léxica: {e}")
             sims, abs_norm = None, None
@@ -303,7 +307,7 @@ def comparar(perfil: dict, conv: dict, hoy: date | None = None, afinidad=None) -
         "monto": conv.get("monto_min") is None and conv.get("monto_max") is None,
     }
     peso_total = sum(PESOS[k] for k in PESOS if not no_especifica.get(k, False))
-    pct = round(100 * sum(PESOS[k] * v for k, v in puntajes.items()) / peso_total) if peso_total else 0
+    pct = min(TOPE_PORCENTAJE, round(100 * sum(PESOS[k] * v for k, v in puntajes.items()) / peso_total)) if peso_total else 0
     def _cop(n):
         return "$ " + f"{int(n):,}".replace(",", ".") + " COP"
 
