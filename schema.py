@@ -65,3 +65,27 @@ FACULTADES = [
     "Facultad de Ingeniería Civil",
     "Facultad de Ingeniería Electrónica y Telecomunicaciones",
 ]
+
+
+# Colombia no tiene horario de verano: UTC-5 todo el año. El servidor (Render) corre en UTC,
+# así que la fecha y la hora "de hoy" se calculan aquí para no adelantar el día después de las 7 p. m.
+from datetime import datetime, timedelta, timezone
+
+TZ_COLOMBIA = timezone(timedelta(hours=-5))
+_DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+          "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def ahora_colombia() -> datetime:
+    return datetime.now(TZ_COLOMBIA)
+
+
+def hoy_colombia():
+    return ahora_colombia().date()
+
+
+def fecha_hora_texto() -> str:
+    a = ahora_colombia()
+    return (f"{_DIAS[a.weekday()]} {a.day} de {_MESES[a.month - 1]} de {a.year}, "
+            f"{a.strftime('%I:%M %p').lstrip('0')} (hora de Colombia, UTC-5)")
