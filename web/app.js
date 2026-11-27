@@ -961,7 +961,7 @@ function tarjetaConvocatoria(r, yaPostulado, noAplica = false) {
       h("div", {},
         h("h3", {}, r.nombre),
         h("div", { class: "sub" }, `${r.entidad || "Entidad no indicada"} · cierra ${fechaTxt(r.fecha_limite)}`),
-        noAplica ? h("span", { class: "insignia mal" }, "No aplica a tu perfil") : null,
+        noAplica ? h("span", { class: "insignia mal" }, "Cerrada") : null,
         r.verificada ? null : h("span", { class: "insignia alerta" }, "Datos extraídos automáticamente: verifícalos en la fuente")),
       r.calculable === false
         ? h("div", { class: "porcentaje" }, h("b", {}, "—"), h("span", { class: "sub" }, "sin calcular"))
@@ -1014,15 +1014,15 @@ async function vistaConvocatorias() {
   const no = estado.ranking.filter((r) => !r.elegible);
   mostrar("convocatorias",
     h("h2", {}, "Convocatorias"),
-    h("p", { class: "sub" }, `${elegibles.length} convocatoria(s) disponibles, de mayor a menor compatibilidad con tu perfil.` + (no.length ? ` Abajo también ves ${no.length} que no te aplican.` : "")),
+    h("p", { class: "sub" }, `${elegibles.length} convocatoria(s) disponibles, de mayor a menor compatibilidad con tu perfil.` + (no.length ? ` Abajo también ves ${no.length} ya cerrada(s).` : "")),
     sinPerfil ? h("div", { class: "aviso-caja" }, "Aún no completas tu perfil, así que no se puede calcular el porcentaje. Se muestran todas, "
       + "las que cierran primero arriba. ",
       h("button", { class: "btn chico", onclick: () => { estado.pestana = "perfil"; render(); } }, "Completar mi perfil")) : null,
     elegibles.length ? elegibles.map((r) => tarjetaConvocatoria(r, yaPostulado.get(r.id) || null))
       : h("div", { class: "vacio" }, "Por ahora ninguna convocatoria encaja con tu perfil. Prueba ajustando tu perfil o vuelve más tarde."),
     no.length ? h("div", {},
-      h("h3", {}, `No aplican a tu perfil (${no.length})`),
-      h("p", { class: "sub" }, "Las ves para que sepas que existen, pero no puedes postularte porque no están dirigidas a tu tipo de perfil."),
+      h("h3", {}, `Convocatorias cerradas (${no.length})`),
+      h("p", { class: "sub" }, "Ya cerraron, por eso no puedes postularte. Las ves como referencia."),
       no.map((r) => tarjetaConvocatoria(r, null, true))) : null,
     h("div", { class: "fila" }, h("button", { class: "btn", onclick: () => { estado.ranking = null; render(); } }, "Actualizar resultados")));
 }

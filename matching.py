@@ -218,8 +218,9 @@ def comparar(perfil: dict, conv: dict, hoy: date | None = None, afinidad=None) -
     hoy = hoy or date.today()
 
     motivos = []
-    if perfil.get("tipo_beneficiario") and perfil["tipo_beneficiario"] not in conv["tipos_beneficiario"]:
-        motivos.append("No está dirigida a tu tipo de beneficiario.")
+    # El tipo de beneficiario ya no bloquea: es un aviso, la persona decide si se postula igual.
+    aviso_tipo = bool(perfil.get("tipo_beneficiario") and perfil["tipo_beneficiario"] not in conv["tipos_beneficiario"])
+    MSG_TIPO = "No está dirigida a tu tipo de beneficiario: puedes postularte, pero confirma con la entidad si te aceptan."
     if conv.get("fecha_limite") and date.fromisoformat(conv["fecha_limite"]) < hoy:
         motivos.append(f"Cerró el {conv['fecha_limite']}.")
 
@@ -279,7 +280,7 @@ def comparar(perfil: dict, conv: dict, hoy: date | None = None, afinidad=None) -
     def _txt(campo, valores):
         return ", ".join(dict(ETIQUETAS.get(campo, [])).get(v, v) for v in valores)
     beca = es_beca(conv)
-    faltantes = []
+    faltantes = [MSG_TIPO] if aviso_tipo else []
     if beca:
         faltantes.append("Esta es una beca o apoyo para personas, no para un proyecto: revisa en «Requisitos y documentos» el nivel de "
                          "estudios, el idioma, el promedio y los documentos que pide.")
@@ -374,7 +375,7 @@ def brechas(perfil: dict, conv: dict, hoy: date | None = None) -> list[str]:
     r = comparar(perfil, conv, hoy=hoy)
     if not r["elegible"]:
         return list(r["motivos_exclusion"])
-    salida = []
+    salida = [x for x in r["faltantes"] if x.startswith("No está dirigida")]
     for campo, valor in r["detalle"].items():
         msg = MENSAJES_BRECHA.get((campo, valor))
         if msg:
