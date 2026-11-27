@@ -29,7 +29,9 @@ import seguridad
 import requisitos
 from agente import crear_chat, sistema_con_datos
 import agente_vri
+from schema import hoy_colombia
 from convocatorias import normalizar_convocatoria
+import llm
 from llm import es_error_temporal
 from matching import RUTA_JSON, cargar_convocatorias, comparar, esta_vigente, rankear
 from schema import CATEGORIAS, ETIQUETAS, TIPO_FIJO, TIPOS_PERFIL, con_tipo_fijo
@@ -810,8 +812,8 @@ def admin_eliminar_postulacion(postulacion_id: int, u: dict = Depends(solo_admin
 
 @router.post("/chat")
 def chat(datos: ChatIn, u: dict = Depends(usuario_actual), con=Depends(get_con)):
-    if not os.environ.get("GROQ_API_KEY"):
-        raise HTTPException(503, "El servidor no tiene configurada la GROQ_API_KEY.")
+    if not llm.hay_ia():
+        raise HTTPException(503, "El servidor no tiene configurada la IA (falta GEMINI_API_KEY o GROQ_API_KEY).")
     conv_id = datos.conversacion_id
     if conv_id is not None and not db.conversacion_es_de(con, u["id"], conv_id):
         raise HTTPException(404, "Esa conversación ya no existe (el historial se borra a los 4 días).")
@@ -827,6 +829,7 @@ def chat(datos: ChatIn, u: dict = Depends(usuario_actual), con=Depends(get_con))
         if es_error_temporal(e):
             raise HTTPException(503, "El servicio de IA está saturado. Intenta de nuevo en unos segundos.")
         raise HTTPException(500, f"Error al consultar el modelo: {e}")
+    con.asegurar()  # la IA pudo tardar y Neon cerró la conexión mientras tanto
     if u["rol"] != "admin":
         db.guardar_perfil(con, u["id"], s["perfil"])
     if conv_id is None:
@@ -1346,8 +1349,8 @@ def crear_convocatoria(datos: ConvocatoriaIn, u: dict = Depends(solo_admin), con
 @router.post("/admin/convocatorias/desde-url", status_code=201)
 def crear_convocatoria_desde_url(datos: ConvocatoriaUrlIn, u: dict = Depends(solo_admin), con=Depends(get_con)):
     """Agrega una convocatoria desde su dirección y la deja sin verificar."""
-    if not os.environ.get("GROQ_API_KEY"):
-        raise HTTPException(503, "El servidor no tiene configurada la GROQ_API_KEY (la IA lee las páginas).")
+    if not llm.hay_ia():
+        raise HTTPException(503, "El servidor no tiene configurada la IA (falta GEMINI_API_KEY o GROQ_API_KEY).")
     try:
         conv = recolector.agregar_por_url(con, datos.url)
     except ValueError as e:
@@ -1356,7 +1359,7 @@ def crear_convocatoria_desde_url(datos: ConvocatoriaUrlIn, u: dict = Depends(sol
         raise HTTPException(502, f"No se pudo leer la página: {e}")
     cierre = str(conv.get("fecha_limite") or "")[:10]
     return {"id": conv["id"], "nombre": conv["nombre"], "fecha_limite": conv.get("fecha_limite"),
-            "vencida": bool(cierre) and cierre < date.today().isoformat()}
+            "vencida": bool(cierre) and cierre < hoy_colombia().isoformat()}
 
 
 @router.patch("/admin/convocatorias/{cid}")
@@ -1398,8 +1401,8 @@ def eliminar_convocatoria(cid: str, u: dict = Depends(solo_admin), con=Depends(g
 @router.post("/admin/scrapers/ejecutar", status_code=202)
 def ejecutar_scrapers(u: dict = Depends(solo_admin)):
     """Lanza la recolección de convocatorias desde las fuentes oficiales (tarda unos minutos)."""
-    if not os.environ.get("GROQ_API_KEY"):
-        raise HTTPException(503, "El servidor no tiene configurada la GROQ_API_KEY (la IA lee las páginas).")
+    if not llm.hay_ia():
+        raise HTTPException(503, "El servidor no tiene configurada la IA (falta GEMINI_API_KEY o GROQ_API_KEY).")
     if not iniciar_scrapers():
         raise HTTPException(409, "Ya hay una recolección en curso.")
     return {"iniciada": True}
