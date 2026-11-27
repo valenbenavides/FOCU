@@ -217,8 +217,6 @@ def comparar(perfil: dict, conv: dict, hoy: date | None = None, afinidad=None) -
         motivos.append("No está dirigida a tu tipo de beneficiario.")
     if conv.get("fecha_limite") and date.fromisoformat(conv["fecha_limite"]) < hoy:
         motivos.append(f"Cerró el {conv['fecha_limite']}.")
-    if motivos:
-        return {"elegible": False, "porcentaje": 0, "detalle": {}, "motivos_exclusion": motivos}
 
     puntajes, detalle = {}, {}
 
@@ -295,7 +293,16 @@ def comparar(perfil: dict, conv: dict, hoy: date | None = None, afinidad=None) -
     if not perfil.get("descripcion_proyecto"):
         faltantes.append("Describe tu tema de interés o tu idea en tu perfil para medir qué tanto se parece al objetivo de la convocatoria.")
 
-    peso_total = sum(PESOS[k] for k in puntajes)
+    # Un dato que el perfil no tiene lleno cuenta como 0 (no se puede afirmar que cumple);
+    # solo se descarta lo que la convocatoria no especifica.
+    from schema import ALCANCES as _AL, AREAS as _AR, FASES as _FA
+    no_especifica = {
+        "area_conocimiento": "multidisciplinar" in conv["areas"] or set(conv["areas"]) >= set(_AR),
+        "fase_proyecto": set(conv["fases"]) >= set(_FA),
+        "alcance": set(conv["alcances"]) >= set(_AL),
+        "monto": conv.get("monto_min") is None and conv.get("monto_max") is None,
+    }
+    peso_total = sum(PESOS[k] for k in PESOS if not no_especifica.get(k, False))
     pct = round(100 * sum(PESOS[k] * v for k, v in puntajes.items()) / peso_total) if peso_total else 0
     def _cop(n):
         return "$ " + f"{int(n):,}".replace(",", ".") + " COP"
@@ -343,9 +350,9 @@ def comparar(perfil: dict, conv: dict, hoy: date | None = None, afinidad=None) -
         desglose.append({"clave": k, "criterio": nombres[k], "tu_perfil": tu[k], "convocatoria": ella[k],
                          "resultado": res, "peso": round(100 * peso_ef), "aporte": aporte, "cuenta": cuenta})
 
-    return {"elegible": True, "porcentaje": pct, "calculable": bool(peso_total), "detalle": detalle,
+    return {"elegible": not motivos, "porcentaje": pct, "calculable": bool(peso_total), "detalle": detalle,
             "puntajes": {k: round(100 * v) for k, v in puntajes.items()}, "faltantes": faltantes, "desglose": desglose,
-            "es_beca": beca, "motivos_exclusion": []}
+            "es_beca": beca, "motivos_exclusion": motivos}
 
 
 MENSAJES_BRECHA = {
