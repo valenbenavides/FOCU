@@ -4,7 +4,7 @@ import os
 import re
 import time
 
-# Gemini es el proveedor principal; Groq queda de respaldo. Cada proveedor solo cuenta si tiene su clave.
+# El proveedor principal se elige con LLM_PRINCIPAL (groq por defecto); el otro es el respaldo. Cada proveedor solo cuenta si tiene su clave.
 # Los alias "-latest" siguen al modelo vigente aunque Google cambie los nombres.
 PROVEEDORES = {
     "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "clave": "GEMINI_API_KEY"},
@@ -30,14 +30,27 @@ def _candidatos(pares: list) -> list:
     return [p for p in dict.fromkeys(pares) if os.environ.get(PROVEEDORES[p[0]]["clave"])]
 
 
+def _principal() -> str:
+    """Proveedor que se intenta primero: LLM_PRINCIPAL=groq (por defecto) o gemini. El otro queda de respaldo."""
+    return "gemini" if os.environ.get("LLM_PRINCIPAL", "groq").strip().lower() == "gemini" else "groq"
+
+
+def _ordenar(grupos: dict) -> list:
+    primero = _principal()
+    otro = "groq" if primero == "gemini" else "gemini"
+    return _candidatos(grupos[primero] + grupos[otro])
+
+
 def modelos_chat() -> list:
-    return _candidatos([("gemini", MODELO_GEMINI), ("gemini", MODELO_GEMINI_RESPALDO),
-                        ("groq", MODELO_PRINCIPAL), ("groq", MODELO_RESPALDO), ("groq", MODELO_EXTRA_CHAT)])
+    return _ordenar({
+        "gemini": [("gemini", MODELO_GEMINI), ("gemini", MODELO_GEMINI_RESPALDO)],
+        "groq": [("groq", MODELO_PRINCIPAL), ("groq", MODELO_RESPALDO), ("groq", MODELO_EXTRA_CHAT)]})
 
 
 def modelos_extraccion() -> list:
-    return _candidatos([("gemini", MODELO_GEMINI_RESPALDO), ("gemini", MODELO_GEMINI),
-                        ("groq", MODELO_RESPALDO), ("groq", MODELO_PRINCIPAL), ("groq", MODELO_EXTRA_LECTURA)])
+    return _ordenar({
+        "gemini": [("gemini", MODELO_GEMINI_RESPALDO), ("gemini", MODELO_GEMINI)],
+        "groq": [("groq", MODELO_RESPALDO), ("groq", MODELO_PRINCIPAL), ("groq", MODELO_EXTRA_LECTURA)]})
 
 
 def obtener_cliente(proveedor: str = "groq"):
