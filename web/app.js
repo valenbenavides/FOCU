@@ -982,6 +982,23 @@ function tarjetaConvocatoria(r, yaPostulado) {
       enlace ? h("a", { href: enlace, target: "_blank", rel: "noopener noreferrer" }, "Ir a la convocatoria ↗") : null));
 }
 
+function tarjetaNoAplica(r) {
+  const enlace = urlSegura(r.url);
+  return h("div", { class: "tarjeta", style: "opacity:.85" },
+    h("div", { class: "cabeza" },
+      h("div", {},
+        h("h3", {}, r.nombre),
+        h("div", { class: "sub" }, `${r.entidad || "Entidad no indicada"} · cierra ${fechaTxt(r.fecha_limite)}`),
+        h("span", { class: "insignia mal" }, "No aplica a tu perfil")),
+      h("div", { class: "porcentaje" }, h("b", {}, "0%"), h("span", { class: "sub" }, "compatibilidad"))),
+    h("div", { class: "barra" }, h("i", { style: "width:0%" })),
+    h("p", { class: "sub" }, (r.motivos_exclusion || []).join(" ")),
+    r.objetivo ? h("details", {}, h("summary", {}, "De qué trata"), h("p", {}, r.objetivo)) : null,
+    h("div", { class: "fila" },
+      h("button", { class: "btn", onclick: () => modalFichaConvocatoria(r) }, "Ver ficha completa"),
+      enlace ? h("a", { href: enlace, target: "_blank", rel: "noopener noreferrer" }, "Ir a la convocatoria ↗") : null));
+}
+
 function modalPostular(r) {
   const titulo = h("input", { type: "text", maxlength: "200", placeholder: "Opcional: título del proyecto" });
   const nota = h("textarea", { maxlength: "1000", placeholder: "Opcional: cuéntale a tu director por qué quieren postularse." });
@@ -1011,14 +1028,16 @@ async function vistaConvocatorias() {
   const no = estado.ranking.filter((r) => !r.elegible);
   mostrar("convocatorias",
     h("h2", {}, "Convocatorias"),
-    h("p", { class: "sub" }, `${elegibles.length} convocatoria(s) disponibles, de mayor a menor compatibilidad con tu perfil.`),
+    h("p", { class: "sub" }, `${elegibles.length} convocatoria(s) disponibles, de mayor a menor compatibilidad con tu perfil.` + (no.length ? ` Abajo también ves ${no.length} que no te aplican.` : "")),
     sinPerfil ? h("div", { class: "aviso-caja" }, "Aún no completas tu perfil, así que no se puede calcular el porcentaje. Se muestran todas, "
       + "las que cierran primero arriba. ",
       h("button", { class: "btn chico", onclick: () => { estado.pestana = "perfil"; render(); } }, "Completar mi perfil")) : null,
     elegibles.length ? elegibles.map((r) => tarjetaConvocatoria(r, yaPostulado.get(r.id) || null))
       : h("div", { class: "vacio" }, "Por ahora ninguna convocatoria encaja con tu perfil. Prueba ajustando tu perfil o vuelve más tarde."),
-    no.length ? h("details", {}, h("summary", {}, `Convocatorias que no te aplican (${no.length})`),
-      h("ul", { class: "simple" }, no.map((r) => h("li", {}, h("b", {}, r.nombre + ": "), r.motivos_exclusion.join(" "))))) : null,
+    no.length ? h("div", {},
+      h("h3", {}, `No aplican a tu perfil (${no.length})`),
+      h("p", { class: "sub" }, "Las ves para que sepas que existen, pero no puedes postularte porque no están dirigidas a tu tipo de perfil."),
+      no.map((r) => tarjetaNoAplica(r))) : null,
     h("div", { class: "fila" }, h("button", { class: "btn", onclick: () => { estado.ranking = null; render(); } }, "Actualizar resultados")));
 }
 
