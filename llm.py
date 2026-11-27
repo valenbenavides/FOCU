@@ -45,7 +45,10 @@ def obtener_cliente(proveedor: str = "groq"):
     if proveedor not in _clientes:
         from openai import OpenAI
         cfg = PROVEEDORES[proveedor]
-        _clientes[proveedor] = OpenAI(api_key=os.environ[cfg["clave"]], base_url=cfg["base_url"])
+        # Sin reintentos propios del cliente (ya reintentamos aquí) y con tope de espera: por defecto el cliente
+        # reintenta 2 veces y espera hasta 10 minutos, y el chat se quedaba en «Pensando…».
+        _clientes[proveedor] = OpenAI(api_key=os.environ[cfg["clave"]], base_url=cfg["base_url"],
+                                      timeout=float(os.environ.get("LLM_TIMEOUT", "25")), max_retries=0)
     return _clientes[proveedor]
 
 
@@ -62,7 +65,8 @@ def _llamar(modelos=None, **kwargs):
     for proveedor, modelo in (modelos or modelos_chat()):
         for i in range(2):
             try:
-                return obtener_cliente(proveedor).chat.completions.create(model=modelo, **kwargs)
+                extra = {"reasoning_effort": "low"} if proveedor == "gemini" else {}  # menos «pensar» = más rápido
+                return obtener_cliente(proveedor).chat.completions.create(model=modelo, **{**extra, **kwargs})
             except Exception as e:
                 ultimo_error = e
                 print(f"[llm] {proveedor}/{modelo} falló: {str(e)[:200]}")
