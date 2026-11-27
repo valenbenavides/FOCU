@@ -945,10 +945,10 @@ function lineasPorcentaje(r) {
   return { contados: [tab], nota: [pie] };
 }
 
-function tarjetaConvocatoria(r, yaPostulado) {
+function tarjetaConvocatoria(r, yaPostulado, noAplica = false) {
   const { contados, nota } = lineasPorcentaje(r);
   const enlace = urlSegura(r.url);
-  const botonPostular = yaPostulado
+  const botonPostular = noAplica ? null : yaPostulado
     ? h("div", {}, insigniaFase(yaPostulado.fase),
         h("div", { class: "sub" }, yaPostulado.mia ? "La iniciaste tú, para tu grupo"
           : `Postulación de tu grupo, iniciada por ${yaPostulado.por}`),
@@ -961,10 +961,13 @@ function tarjetaConvocatoria(r, yaPostulado) {
       h("div", {},
         h("h3", {}, r.nombre),
         h("div", { class: "sub" }, `${r.entidad || "Entidad no indicada"} · cierra ${fechaTxt(r.fecha_limite)}`),
+        noAplica ? h("span", { class: "insignia mal" }, "No aplica a tu perfil") : null,
         r.verificada ? null : h("span", { class: "insignia alerta" }, "Datos extraídos automáticamente: verifícalos en la fuente")),
       r.calculable === false
         ? h("div", { class: "porcentaje" }, h("b", {}, "—"), h("span", { class: "sub" }, "sin calcular"))
-        : h("div", { class: "porcentaje" }, h("b", {}, r.porcentaje + "%"), h("span", { class: "sub" }, "compatibilidad"))),
+        : h("div", { class: "porcentaje" }, h("b", {}, r.porcentaje + "%"),
+            h("span", { class: "sub" }, noAplica ? "compatibilidad de referencia" : "compatibilidad"))),
+    noAplica ? h("p", { class: "sub" }, (r.motivos_exclusion || []).join(" ")) : null,
     r.calculable === false ? null
       : h("div", { class: "barra" }, h("i", { style: `width:${Math.max(0, Math.min(100, r.porcentaje))}%` })),
     r.objetivo ? h("details", {}, h("summary", {}, "De qué trata"), h("p", {}, r.objetivo)) : null,
@@ -978,24 +981,7 @@ function tarjetaConvocatoria(r, yaPostulado) {
       ...contados, ...nota) : null,
     h("div", { class: "fila" },
       botonPostular,
-      h("button", { class: "btn", onclick: () => modalFichaConvocatoria(r) }, "Ver ficha completa"),
-      enlace ? h("a", { href: enlace, target: "_blank", rel: "noopener noreferrer" }, "Ir a la convocatoria ↗") : null));
-}
-
-function tarjetaNoAplica(r) {
-  const enlace = urlSegura(r.url);
-  return h("div", { class: "tarjeta", style: "opacity:.85" },
-    h("div", { class: "cabeza" },
-      h("div", {},
-        h("h3", {}, r.nombre),
-        h("div", { class: "sub" }, `${r.entidad || "Entidad no indicada"} · cierra ${fechaTxt(r.fecha_limite)}`),
-        h("span", { class: "insignia mal" }, "No aplica a tu perfil")),
-      h("div", { class: "porcentaje" }, h("b", {}, `${r.porcentaje}%`), h("span", { class: "sub" }, "compatibilidad de referencia"))),
-    h("div", { class: "barra" }, h("i", { style: `width:${r.porcentaje}%` })),
-    h("p", { class: "sub" }, (r.motivos_exclusion || []).join(" ")),
-    r.objetivo ? h("details", {}, h("summary", {}, "De qué trata"), h("p", {}, r.objetivo)) : null,
-    h("div", { class: "fila" },
-      h("button", { class: "btn", onclick: () => modalFichaConvocatoria(r) }, "Ver ficha completa"),
+      noAplica ? null : h("button", { class: "btn", onclick: () => modalFichaConvocatoria(r) }, "Ver ficha completa"),
       enlace ? h("a", { href: enlace, target: "_blank", rel: "noopener noreferrer" }, "Ir a la convocatoria ↗") : null));
 }
 
@@ -1037,7 +1023,7 @@ async function vistaConvocatorias() {
     no.length ? h("div", {},
       h("h3", {}, `No aplican a tu perfil (${no.length})`),
       h("p", { class: "sub" }, "Las ves para que sepas que existen, pero no puedes postularte porque no están dirigidas a tu tipo de perfil."),
-      no.map((r) => tarjetaNoAplica(r))) : null,
+      no.map((r) => tarjetaConvocatoria(r, null, true))) : null,
     h("div", { class: "fila" }, h("button", { class: "btn", onclick: () => { estado.ranking = null; render(); } }, "Actualizar resultados")));
 }
 
