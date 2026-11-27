@@ -4,24 +4,49 @@ import os
 import re
 import time
 
+# Gemini es el proveedor principal; Groq queda de respaldo. Cada proveedor solo cuenta si tiene su clave.
+# Los alias "-latest" siguen al modelo vigente aunque Google cambie los nombres.
+PROVEEDORES = {
+    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "clave": "GEMINI_API_KEY"},
+    "groq": {"base_url": "https://api.groq.com/openai/v1", "clave": "GROQ_API_KEY"},
+}
+MODELO_GEMINI = os.environ.get("GEMINI_LLM_MODEL", "gemini-flash-latest")
+MODELO_GEMINI_RESPALDO = os.environ.get("GEMINI_LLM_MODEL_RESPALDO", "gemini-flash-lite-latest")
 MODELO_PRINCIPAL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 MODELO_RESPALDO = os.environ.get("GROQ_MODEL_RESPALDO", "openai/gpt-oss-20b")
 MODELO_EXTRA_CHAT = os.environ.get("GROQ_MODEL_EXTRA_CHAT", "llama-3.3-70b-versatile")
 MODELO_EXTRA_LECTURA = os.environ.get("GROQ_MODEL_EXTRA_LECTURA", "llama-3.1-8b-instant")
-MODELOS = list(dict.fromkeys([MODELO_PRINCIPAL, MODELO_RESPALDO, MODELO_EXTRA_CHAT]))
-MODELOS_EXTRACCION = list(dict.fromkeys([MODELO_RESPALDO, MODELO_PRINCIPAL, MODELO_EXTRA_LECTURA]))
 
-_client = None
+_clientes: dict = {}
 
 
-def obtener_cliente():
-    """Cliente compartido, creado la primera vez que se usa."""
-    global _client
-    if _client is None:
+def hay_ia() -> bool:
+    """True si hay al menos un proveedor de IA con clave configurada."""
+    return any(os.environ.get(p["clave"]) for p in PROVEEDORES.values())
+
+
+def _candidatos(pares: list) -> list:
+    """Pares (proveedor, modelo) sin repetir y solo de proveedores con clave."""
+    return [p for p in dict.fromkeys(pares) if os.environ.get(PROVEEDORES[p[0]]["clave"])]
+
+
+def modelos_chat() -> list:
+    return _candidatos([("gemini", MODELO_GEMINI), ("gemini", MODELO_GEMINI_RESPALDO),
+                        ("groq", MODELO_PRINCIPAL), ("groq", MODELO_RESPALDO), ("groq", MODELO_EXTRA_CHAT)])
+
+
+def modelos_extraccion() -> list:
+    return _candidatos([("gemini", MODELO_GEMINI_RESPALDO), ("gemini", MODELO_GEMINI),
+                        ("groq", MODELO_RESPALDO), ("groq", MODELO_PRINCIPAL), ("groq", MODELO_EXTRA_LECTURA)])
+
+
+def obtener_cliente(proveedor: str = "groq"):
+    """Un cliente compartido por proveedor, creado la primera vez que se usa."""
+    if proveedor not in _clientes:
         from openai import OpenAI
-        _client = OpenAI(api_key=os.environ["GROQ_API_KEY"],
-                         base_url="https://api.groq.com/openai/v1")
-    return _client
+        cfg = PROVEEDORES[proveedor]
+        _clientes[proveedor] = OpenAI(api_key=os.environ[cfg["clave"]], base_url=cfg["base_url"])
+    return _clientes[proveedor]
 
 
 def es_error_temporal(e: Exception) -> bool:
@@ -32,19 +57,20 @@ def es_error_temporal(e: Exception) -> bool:
 
 
 def _llamar(modelos=None, **kwargs):
-    """Llama al modelo con 2 intentos y pasa al siguiente modelo si falla."""
+    """Llama al modelo con 2 intentos y pasa al siguiente (de Gemini a Groq) si falla."""
     ultimo_error = None
-    for modelo in (modelos or MODELOS):
+    for proveedor, modelo in (modelos or modelos_chat()):
         for i in range(2):
             try:
-                return obtener_cliente().chat.completions.create(model=modelo, **kwargs)
+                return obtener_cliente(proveedor).chat.completions.create(model=modelo, **kwargs)
             except Exception as e:
                 ultimo_error = e
+                print(f"[llm] {proveedor}/{modelo} falló: {str(e)[:200]}")
                 if es_error_temporal(e):
                     time.sleep(2 ** i)
                     continue
                 break
-    raise ultimo_error
+    raise ultimo_error or RuntimeError("No hay ninguna IA configurada (falta GEMINI_API_KEY o GROQ_API_KEY).")
 
 
 def generar_texto(prompt: str) -> str:
@@ -54,7 +80,7 @@ def generar_texto(prompt: str) -> str:
 
 def generar_json(prompt: str) -> dict:
     """Pide una respuesta JSON y la devuelve como dict. ValueError si no es válida."""
-    r = _llamar(modelos=MODELOS_EXTRACCION, messages=[{"role": "user", "content": prompt}],
+    r = _llamar(modelos=modelos_extraccion(), messages=[{"role": "user", "content": prompt}],
                 temperature=0, response_format={"type": "json_object"})
     texto = (r.choices[0].message.content or "").strip()
     texto = re.sub(r"^```(?:json)?|```$", "", texto, flags=re.M).strip()
@@ -80,6 +106,7 @@ class ChatAgente:
     def __init__(self, sistema: str, funciones: dict, esquemas: list):
         self.funciones = funciones
         self.esquemas = esquemas
+        self._sistema = sistema
         self.mensajes = [{"role": "system", "content": sistema}]
 
     def _ejecutar(self, tc) -> dict | list:
@@ -96,6 +123,11 @@ class ChatAgente:
             return {"error": f"Falló la herramienta {nombre}: {e}"}
 
     def send_message(self, texto: str) -> RespuestaChat:
+        from schema import fecha_hora_texto
+        # La fecha y la hora se renuevan en cada turno: el modelo no tiene reloj propio.
+        self.mensajes[0]["content"] = (f"FECHA Y HORA ACTUAL: {fecha_hora_texto()}. Úsala siempre que te pregunten "
+                                       f"por la fecha, la hora o el día, y para saber qué convocatorias ya cerraron.\n\n"
+                                       + self._sistema)
         self.mensajes.append({"role": "user", "content": texto})
         inicio = len(self.mensajes) - 1
         try:
